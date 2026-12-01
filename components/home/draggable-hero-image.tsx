@@ -104,15 +104,15 @@ function DraggableHeroImage() {
         )}
       >
         <Image
-          src="/hero_image.webp"
+          src="/hero_craft_journey_v3.webp"
           alt="The craft journey: hand weaving, handcrafting, silver craftsmanship and the finished garment"
-          width={1801}
-          height={873}
+          width={1659}
+          height={841}
           priority
           quality={75}
-          sizes="(max-width: 640px) 180vw, (max-width: 1024px) 130vw, 1200px"
+          sizes="(max-width: 640px) 180vw, (max-width: 1024px) 130vw, 100vw"
           draggable={false}
-          className="mx-auto h-auto w-[180%] max-w-none sm:w-[130%] lg:w-full lg:max-w-[1200px]"
+          className="h-auto w-[180%] max-w-none sm:w-[130%] lg:w-full"
         />
       </div>
 

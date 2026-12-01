@@ -55,6 +55,7 @@ export async function createOrder(input: CreateOrderInput) {
       title: item.title,
       image: item.image,
       options: item.options,
+      silverButtons: item.silverButtons,
       unitPrice: item.unitPrice,
       quantity: item.quantity,
       lineTotal: item.lineTotal,

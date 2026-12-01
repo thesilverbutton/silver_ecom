@@ -1,3 +1,4 @@
+import { titleWithSilverButtons } from "@/lib/silver-button";
 import { connectDB } from "@/lib/db";
 import { Order } from "@/models/order.model";
 import { shiprocketFetch } from "@/lib/shiprocket";
@@ -59,7 +60,7 @@ export async function createShipment(orderNumber: string) {
     billing_phone: order.phone,
     shipping_is_billing: true,
     order_items: order.items.map((item) => ({
-      name: item.title,
+      name: titleWithSilverButtons(item.title, item.silverButtons),
       sku: item.sku || `SKU-${item.productId}`,
       units: item.quantity,
       selling_price: (item.unitPrice / 100).toFixed(2),

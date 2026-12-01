@@ -10,16 +10,12 @@ export const revalidate = 60;
 
 const PLACEHOLDER = "https://placehold.co/400x533/e5e7eb/4b5563?text=Product";
 
-/**
- * Mirrors the captions baked into hero_image.webp, for legibility on small screens.
- * The artwork keeps its original step numbers (03–06) after Farming and Fibre
- * Preparation were removed.
- */
+/** Mirrors the captions baked into hero_craft_journey_v3.webp, for legibility on small screens. */
 const CRAFT_STEPS = [
-  { number: 3, label: "Hand Weaving" },
-  { number: 4, label: "Handcrafted" },
-  { number: 5, label: "Silver Craftsmanship" },
-  { number: 6, label: "Timeless Creation" },
+  { number: 1, label: "Hand Weaving" },
+  { number: 2, label: "Handcrafted" },
+  { number: 3, label: "Silver Craftsmanship" },
+  { number: 4, label: "Timeless Creation" },
 ] as const;
 
 /** Homepage category chips — only Men's Linen Shirts are surfaced for now. */
@@ -40,7 +36,7 @@ export default async function HomePage() {
   return (
     <>
       {/*
-        Hero — the artwork is an ultra-wide (1774x887) six-step craft infographic.
+        Hero — the artwork is an ultra-wide (1659x841) four-step craft infographic.
         Headline and CTA sit in normal flow rather than absolutely over the image, so
         they can never overflow the viewport or cover the artwork on narrow screens.
       */}

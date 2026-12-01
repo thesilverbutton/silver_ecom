@@ -367,7 +367,7 @@ function CheckoutClient({ cart, savedAddresses = [], userEmail = "", userPhone =
 
           <div className="mt-4 divide-y">
             {cart.items.map((item) => (
-              <div key={`${item.productId}-${item.variantId || ""}`} className="flex gap-3 py-3">
+              <div key={`${item.productId}-${item.variantId || ""}-${item.silverButtons}`} className="flex gap-3 py-3">
                 <div className="relative h-16 w-12 shrink-0 overflow-hidden rounded bg-muted">
                   {item.image && <Image src={getOptimizedCloudinaryUrl(item.image, 96)} loader={isCloudinaryUrl(item.image) ? cloudinaryLoader : undefined} alt={item.title} fill className="object-cover" sizes="48px" />}
                 </div>

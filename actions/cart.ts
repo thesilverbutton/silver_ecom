@@ -44,23 +44,35 @@ export async function getCart() {
   return getCartService(cartId);
 }
 
-export async function addToCart(productId: string, quantity: number, variantId?: string) {
+export async function addToCart(
+  productId: string,
+  quantity: number,
+  variantId?: string,
+  silverButtons?: number,
+) {
   const cartId = await getOrCreateCartId();
-  const result = await addToCartService(cartId, productId, quantity, variantId);
+  // Server actions are publicly callable, so don't trust the quantity.
+  const safeQuantity = Math.max(Math.floor(Number(quantity)) || 1, 1);
+  const result = await addToCartService(cartId, productId, safeQuantity, variantId, silverButtons);
   revalidatePath("/", "layout");
   return result;
 }
 
-export async function updateCartItem(productId: string, quantity: number, variantId?: string) {
+export async function updateCartItem(
+  productId: string,
+  quantity: number,
+  variantId?: string,
+  silverButtons?: number,
+) {
   const cartId = await getOrCreateCartId();
-  const result = await updateCartItemService(cartId, productId, quantity, variantId);
+  const result = await updateCartItemService(cartId, productId, quantity, variantId, silverButtons);
   revalidatePath("/", "layout");
   return result;
 }
 
-export async function removeCartItem(productId: string, variantId?: string) {
+export async function removeCartItem(productId: string, variantId?: string, silverButtons?: number) {
   const cartId = await getOrCreateCartId();
-  const result = await removeCartItemService(cartId, productId, variantId);
+  const result = await removeCartItemService(cartId, productId, variantId, silverButtons);
   revalidatePath("/", "layout");
   return result;
 }

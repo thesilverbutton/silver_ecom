@@ -1,6 +1,13 @@
 import { connectDB } from "@/lib/db";
 import { Cart } from "@/models/cart.model";
 import { Product } from "@/models/product.model";
+import { Category } from "@/models/category.model";
+import {
+  SILVER_BUTTON_PRICE,
+  isSilverButtonProduct,
+  normalizeSilverButtons,
+  silverButtonLabel,
+} from "@/lib/silver-button";
 import { computeTotals, type CartTotals } from "@/lib/pricing";
 
 export interface ResolvedCartItem {
@@ -10,11 +17,52 @@ export interface ResolvedCartItem {
   slug: string;
   image: string;
   options?: Record<string, string>;
+  silverButtons: number; // extra buttons per shirt, already included in unitPrice
   unitPrice: number; // paise
   quantity: number;
   lineTotal: number;
   stock: number;
   flag?: "OUT_OF_STOCK" | "QTY_REDUCED" | "PRICE_CHANGED" | "REMOVED";
+}
+
+/**
+ * A cart line is one product + variant + extra-button count: the same shirt with a
+ * different number of silver buttons is priced differently, so it gets its own line.
+ */
+function isSameLine(
+  item: { productId: unknown; variantId?: unknown; silverButtons?: number },
+  productId: string,
+  variantId: string | undefined,
+  silverButtons: number,
+) {
+  return (
+    String(item.productId) === productId &&
+    (variantId ? String(item.variantId) === variantId : !item.variantId) &&
+    (item.silverButtons || 0) === silverButtons
+  );
+}
+
+/** Units of this product + variant held by other lines, which share the same stock. */
+function quantityInOtherLines(
+  items: { productId: unknown; variantId?: unknown; quantity: number }[],
+  skipIdx: number,
+  productId: string,
+  variantId: string | undefined,
+) {
+  return items.reduce(
+    (sum, item, i) =>
+      i !== skipIdx &&
+      String(item.productId) === productId &&
+      (variantId ? String(item.variantId) === variantId : !item.variantId)
+        ? sum + item.quantity
+        : sum,
+    0,
+  );
+}
+
+async function allowsSilverButtons(product: { categoryId?: unknown; tags?: string[] }) {
+  const category = await Category.findById(product.categoryId).select("slug").lean();
+  return isSilverButtonProduct(category?.slug, product.tags);
 }
 
 export interface ResolvedCart {
@@ -50,6 +98,12 @@ export async function getCart(cartId?: string, customerId?: string): Promise<Res
   const productIds = cart.items.map((i) => i.productId);
   const products = await Product.find({ _id: { $in: productIds } }).lean();
   const productMap = new Map(products.map((p) => [String(p._id), p]));
+  const categories = await Category.find({ _id: { $in: products.map((p) => p.categoryId) } })
+    .select("slug")
+    .lean();
+  const categorySlugs = new Map(categories.map((c) => [String(c._id), c.slug]));
+  // Stock already claimed by earlier lines of the same product + variant.
+  const claimedStock = new Map<string, number>();
 
   for (const item of cart.items) {
     const product = productMap.get(String(item.productId));
@@ -61,6 +115,7 @@ export async function getCart(cartId?: string, customerId?: string): Promise<Res
         title: "Product unavailable",
         slug: "",
         image: "",
+        silverButtons: item.silverButtons || 0,
         unitPrice: 0,
         quantity: item.quantity,
         lineTotal: 0,
@@ -85,6 +140,22 @@ export async function getCart(cartId?: string, customerId?: string): Promise<Res
       }
     }
 
+    // The add-on price is recomputed here from the stored count, never sent by the client.
+    const silverButtons = isSilverButtonProduct(
+      categorySlugs.get(String(product.categoryId)),
+      product.tags,
+    )
+      ? normalizeSilverButtons(item.silverButtons)
+      : 0;
+    if (silverButtons > 0) {
+      unitPrice += silverButtons * SILVER_BUTTON_PRICE;
+      options = { ...options, addOn: silverButtonLabel(silverButtons) };
+    }
+
+    const stockKey = `${item.productId}:${item.variantId || ""}`;
+    const claimed = claimedStock.get(stockKey) ?? 0;
+    stock = Math.max(stock - claimed, 0);
+
     let flag: ResolvedCartItem["flag"];
     let qty = item.quantity;
 
@@ -96,9 +167,12 @@ export async function getCart(cartId?: string, customerId?: string): Promise<Res
       qty = stock;
     }
 
+    claimedStock.set(stockKey, claimed + qty);
+
     resolvedItems.push({
       productId: String(item.productId),
       variantId: item.variantId ? String(item.variantId) : undefined,
+      silverButtons: item.silverButtons || 0,
       title: product.title,
       slug: product.slug,
       image: product.images[0]?.url || "",
@@ -131,6 +205,7 @@ export async function addToCart(
   productId: string,
   quantity: number,
   variantId?: string,
+  silverButtons = 0,
 ): Promise<{ success: boolean; error?: string }> {
   await connectDB();
 
@@ -149,6 +224,11 @@ export async function addToCart(
 
   if (availableStock <= 0) return { success: false, error: "Out of stock" };
 
+  const buttons = normalizeSilverButtons(silverButtons);
+  if (buttons > 0 && !(await allowsSilverButtons(product))) {
+    return { success: false, error: "Silver buttons are not available for this product" };
+  }
+
   // Find or create cart
   let cart = await Cart.findOne({ cartId });
   if (!cart) {
@@ -156,11 +236,9 @@ export async function addToCart(
   }
 
   // Check if item already in cart
-  const existingIdx = cart.items.findIndex(
-    (i) =>
-      String(i.productId) === productId &&
-      (variantId ? String(i.variantId) === variantId : !i.variantId),
-  );
+  const existingIdx = cart.items.findIndex((i) => isSameLine(i, productId, variantId, buttons));
+  availableStock -= quantityInOtherLines(cart.items, existingIdx, productId, variantId);
+  if (availableStock <= 0) return { success: false, error: "No more stock available" };
 
   if (existingIdx >= 0) {
     const newQty = cart.items[existingIdx]!.quantity + quantity;
@@ -172,6 +250,7 @@ export async function addToCart(
       productId: product._id,
       variantId: variantId ? (variantId as unknown as typeof product._id) : undefined,
       quantity: clampedQty,
+      silverButtons: buttons,
       addedAt: new Date(),
     });
   }
@@ -188,17 +267,14 @@ export async function updateCartItem(
   productId: string,
   quantity: number,
   variantId?: string,
+  silverButtons = 0,
 ): Promise<{ success: boolean }> {
   await connectDB();
 
   const cart = await Cart.findOne({ cartId });
   if (!cart) return { success: false };
 
-  const idx = cart.items.findIndex(
-    (i) =>
-      String(i.productId) === productId &&
-      (variantId ? String(i.variantId) === variantId : !i.variantId),
-  );
+  const idx = cart.items.findIndex((i) => isSameLine(i, productId, variantId, silverButtons));
 
   if (idx < 0) return { success: false };
 
@@ -212,7 +288,8 @@ export async function updateCartItem(
       const variant = product.variants.find((v) => String(v._id) === variantId);
       stock = variant?.stock || 0;
     }
-    cart.items[idx]!.quantity = Math.min(quantity, stock);
+    stock -= quantityInOtherLines(cart.items, idx, productId, variantId);
+    cart.items[idx]!.quantity = Math.max(Math.min(quantity, stock), 1);
   }
 
   await cart.save();
@@ -226,8 +303,9 @@ export async function removeCartItem(
   cartId: string,
   productId: string,
   variantId?: string,
+  silverButtons = 0,
 ): Promise<{ success: boolean }> {
-  return updateCartItem(cartId, productId, 0, variantId);
+  return updateCartItem(cartId, productId, 0, variantId, silverButtons);
 }
 
 /**
