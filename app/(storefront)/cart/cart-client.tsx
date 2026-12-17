@@ -25,18 +25,23 @@ function CartPageClient({ initialCart }: CartPageClientProps) {
   const [isPending, startTransition] = useTransition();
 
 
-  const handleQuantityChange = (productId: string, newQty: number, variantId?: string) => {
+  const handleQuantityChange = (
+    productId: string,
+    newQty: number,
+    variantId: string | undefined,
+    silverButtons: number,
+  ) => {
     startTransition(async () => {
-      await updateCartItem(productId, newQty, variantId);
+      await updateCartItem(productId, newQty, variantId, silverButtons);
       const updated = await getCart();
       setCart(updated);
       notifyCartUpdated();
     });
   };
 
-  const handleRemove = (productId: string, variantId?: string) => {
+  const handleRemove = (productId: string, variantId: string | undefined, silverButtons: number) => {
     startTransition(async () => {
-      await removeCartItem(productId, variantId);
+      await removeCartItem(productId, variantId, silverButtons);
       const updated = await getCart();
       setCart(updated);
       notifyCartUpdated();
@@ -87,7 +92,7 @@ function CartPageClient({ initialCart }: CartPageClientProps) {
         <div className="divide-y">
           {cart.items.map((item) => (
             <div
-              key={`${item.productId}-${item.variantId || ""}`}
+              key={`${item.productId}-${item.variantId || ""}-${item.silverButtons}`}
               className={cn("flex gap-4 py-5", item.flag && "opacity-60")}
             >
               <div className="relative h-24 w-20 shrink-0 overflow-hidden rounded-md bg-muted">
@@ -103,7 +108,9 @@ function CartPageClient({ initialCart }: CartPageClientProps) {
                   </Link>
                   {item.options && (
                     <p className="mt-0.5 text-xs text-muted-foreground">
-                      {Object.entries(item.options).map(([k, v]) => `${k}: ${v}`).join(" · ")}
+                      {Object.entries(item.options)
+                        .map(([k, v]) => (k === "addOn" ? `+ ${v}` : `${k}: ${v}`))
+                        .join(" · ")}
                     </p>
                   )}
                   {item.flag && (
@@ -120,7 +127,7 @@ function CartPageClient({ initialCart }: CartPageClientProps) {
                     <div className="inline-flex items-center rounded-md border">
                       <button
                         type="button"
-                        onClick={() => handleQuantityChange(item.productId, item.quantity - 1, item.variantId)}
+                        onClick={() => handleQuantityChange(item.productId, item.quantity - 1, item.variantId, item.silverButtons)}
                         disabled={isPending || item.quantity <= 1}
                         className="flex h-9 w-9 items-center justify-center hover:bg-secondary disabled:opacity-50"
                       >
@@ -131,7 +138,7 @@ function CartPageClient({ initialCart }: CartPageClientProps) {
                       </span>
                       <button
                         type="button"
-                        onClick={() => handleQuantityChange(item.productId, item.quantity + 1, item.variantId)}
+                        onClick={() => handleQuantityChange(item.productId, item.quantity + 1, item.variantId, item.silverButtons)}
                         disabled={isPending || item.quantity >= item.stock}
                         className="flex h-9 w-9 items-center justify-center hover:bg-secondary disabled:opacity-50"
                       >
@@ -146,7 +153,7 @@ function CartPageClient({ initialCart }: CartPageClientProps) {
                     <span className="font-semibold">{formatINR(item.lineTotal)}</span>
                     <button
                       type="button"
-                      onClick={() => handleRemove(item.productId, item.variantId)}
+                      onClick={() => handleRemove(item.productId, item.variantId, item.silverButtons)}
                       disabled={isPending}
                       className="rounded p-1.5 text-muted-foreground hover:bg-secondary hover:text-destructive"
                     >

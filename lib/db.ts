@@ -13,7 +13,11 @@ if (process.env.MONGODB_URI?.startsWith("mongodb+srv://")) {
   const loopbackOnly =
     servers.length > 0 && servers.every((s) => s === "127.0.0.1" || s === "::1");
   if (loopbackOnly) {
-    dns.setServers(["8.8.8.8", "1.1.1.1"]);
+    const publicDns = ["8.8.8.8", "1.1.1.1"];
+    dns.setServers(publicDns);
+    // The MongoDB driver resolves through `dns.promises`, which can keep its own
+    // server list (it does inside Next's dev server), so set it explicitly too.
+    dns.promises.setServers(publicDns);
   }
 }
 

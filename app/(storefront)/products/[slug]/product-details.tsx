@@ -4,7 +4,8 @@ import { useState, useTransition } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { Heart, ShoppingBag, Truck, RotateCcw } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, formatINR } from "@/lib/utils";
+import { SILVER_BUTTON_PRICE, MAX_SILVER_BUTTONS, silverButtonLabel } from "@/lib/silver-button";
 import { Button } from "@/components/ui/button";
 import { PriceTag } from "@/components/ui/price-tag";
 import { VariantSelector, type VariantOption } from "@/components/product/variant-selector";
@@ -68,7 +69,7 @@ interface Product {
 interface ProductDetailsProps {
   product: Product;
   isInCart?: boolean;
-  /** Enables the sterling silver button callout over the primary gallery image. */
+  /** Enables the silver button callout on the gallery and the extra-buttons add-on. */
   isSilverButtonShirt?: boolean;
 }
 
@@ -95,13 +96,28 @@ function ProductDetails({
 
   const [selectedOptions, setSelectedOptions] = useState<Record<string, string>>(initialOptions);
   const [quantity, setQuantity] = useState(1);
+  const [silverButtons, setSilverButtons] = useState(0);
+  const [cartError, setCartError] = useState("");
+
+  // A different button count or quantity isn't in the cart yet, so offer "Add to Cart" again.
+  const resetCartState = () => {
+    setAdded(false);
+    setCartError("");
+  };
+
+  const changeSilverButtons = (next: number) => {
+    setSilverButtons(Math.min(Math.max(next, 0), MAX_SILVER_BUTTONS));
+    resetCartState();
+  };
 
   // Find the variant matching ALL selected options
   const activeVariant = product.variants.find(
     (v) => v.isActive && optionKeys.every((key) => v.options[key] === selectedOptions[key]),
   );
 
-  const currentPrice = product.basePrice + (activeVariant?.priceDelta || 0);
+  const shirtPrice = product.basePrice + (activeVariant?.priceDelta || 0);
+  const addOnPrice = isSilverButtonShirt ? silverButtons * SILVER_BUTTON_PRICE : 0;
+  const currentPrice = shirtPrice + addOnPrice;
   const isInStock = product.hasVariants
     ? (activeVariant?.stock ?? 0) > 0
     : product.stock > 0;
@@ -219,7 +235,11 @@ function ProductDetails({
 
         {/* Price */}
         <div className="mt-6">
-          <PriceTag price={currentPrice} compareAtPrice={product.compareAtPrice} size="lg" />
+          <PriceTag
+            price={currentPrice}
+            compareAtPrice={product.compareAtPrice ? product.compareAtPrice + addOnPrice : undefined}
+            size="lg"
+          />
         </div>
 
         <Separator className="my-6" />
@@ -251,13 +271,51 @@ function ProductDetails({
           </div>
         ))}
 
+        {/* Extra silver buttons */}
+        {isSilverButtonShirt && (
+          <div className="mb-8">
+            <div className="mb-3 flex items-baseline gap-2">
+              <span className="text-sm font-medium text-foreground">Add Silver Buttons</span>
+              <span className="text-xs text-muted-foreground">
+                {formatINR(SILVER_BUTTON_PRICE)} per button
+              </span>
+            </div>
+            <div className="inline-flex items-center rounded-lg border border-border">
+              <button
+                type="button"
+                onClick={() => changeSilverButtons(silverButtons - 1)}
+                disabled={silverButtons <= 0}
+                className="flex h-10 w-10 items-center justify-center text-muted-foreground transition-colors hover:bg-secondary disabled:opacity-40"
+                aria-label="Remove a silver button"
+              >
+                −
+              </button>
+              <span className="flex h-10 w-10 items-center justify-center text-sm font-medium" aria-live="polite">
+                {silverButtons}
+              </span>
+              <button
+                type="button"
+                onClick={() => changeSilverButtons(silverButtons + 1)}
+                disabled={silverButtons >= MAX_SILVER_BUTTONS}
+                className="flex h-10 w-10 items-center justify-center text-muted-foreground transition-colors hover:bg-secondary disabled:opacity-40"
+                aria-label="Add a silver button"
+              >
+                +
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Quantity */}
         <div className="mb-8">
           <span className="mb-3 block text-sm font-medium text-foreground">Quantity</span>
           <div className="inline-flex items-center rounded-lg border border-border">
             <button
               type="button"
-              onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+              onClick={() => {
+                setQuantity((q) => Math.max(1, q - 1));
+                resetCartState();
+              }}
               disabled={quantity <= 1}
               className="flex h-10 w-10 items-center justify-center text-muted-foreground transition-colors hover:bg-secondary disabled:opacity-40"
               aria-label="Decrease quantity"
@@ -269,7 +327,10 @@ function ProductDetails({
             </span>
             <button
               type="button"
-              onClick={() => setQuantity((q) => q + 1)}
+              onClick={() => {
+                setQuantity((q) => q + 1);
+                resetCartState();
+              }}
               className="flex h-10 w-10 items-center justify-center text-muted-foreground transition-colors hover:bg-secondary"
               aria-label="Increase quantity"
             >
@@ -277,6 +338,24 @@ function ProductDetails({
             </button>
           </div>
         </div>
+
+        {/* Price breakdown, shown once extra buttons are selected */}
+        {addOnPrice > 0 && (
+          <div className="mb-6 space-y-2 rounded-lg border border-border p-4 text-sm" aria-live="polite">
+            <div className="flex justify-between gap-4 text-muted-foreground">
+              <span>Shirt</span>
+              <span>{formatINR(shirtPrice)}</span>
+            </div>
+            <div className="flex justify-between gap-4 text-muted-foreground">
+              <span>{silverButtonLabel(silverButtons)}</span>
+              <span>+ {formatINR(addOnPrice)}</span>
+            </div>
+            <div className="flex justify-between gap-4 border-t border-border pt-2 font-semibold text-foreground">
+              <span>Total{quantity > 1 ? ` (${quantity} shirts)` : ""}</span>
+              <span>{formatINR(currentPrice * quantity)}</span>
+            </div>
+          </div>
+        )}
 
         {/* Actions */}
         <div className="flex gap-3">
@@ -295,10 +374,18 @@ function ProductDetails({
               disabled={!isInStock || isPending}
               onClick={() => {
                 startTransition(async () => {
-                  const result = await addToCart(product._id, 1, activeVariant?._id);
+                  setCartError("");
+                  const result = await addToCart(
+                    product._id,
+                    quantity,
+                    activeVariant?._id,
+                    isSilverButtonShirt ? silverButtons : 0,
+                  );
                   if (result.success) {
                     setAdded(true);
                     notifyCartUpdated();
+                  } else {
+                    setCartError(result.error || "Could not add to cart");
                   }
                 });
               }}
@@ -317,6 +404,12 @@ function ProductDetails({
           {/* Wishlist */}
           <WishlistButton slug={product.slug} />
         </div>
+
+        {cartError && (
+          <p className="mt-3 text-sm text-destructive" role="alert">
+            {cartError}
+          </p>
+        )}
 
         {/* Shipping Promises */}
         <div className="mt-8 space-y-3 rounded-lg bg-secondary/50 p-4">

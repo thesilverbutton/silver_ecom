@@ -4,6 +4,8 @@ export interface ICartItem {
   productId: mongoose.Types.ObjectId;
   variantId?: mongoose.Types.ObjectId;
   quantity: number;
+  /** Extra silver buttons per shirt (price is always computed server-side). */
+  silverButtons?: number;
   addedAt: Date;
 }
 
@@ -19,6 +21,7 @@ const CartItemSchema = new Schema<ICartItem>(
     productId: { type: Schema.Types.ObjectId, ref: "Product", required: true },
     variantId: { type: Schema.Types.ObjectId },
     quantity: { type: Number, required: true, min: 1 },
+    silverButtons: { type: Number, default: 0, min: 0 },
     addedAt: { type: Date, default: Date.now },
   },
   { _id: false },

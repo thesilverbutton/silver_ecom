@@ -1,3 +1,4 @@
+import { titleWithSilverButtons } from "@/lib/silver-button";
 import { Order } from "@/models/order.model";
 import { sendOrderConfirmation } from "@/services/email.service";
 import { finalizeOrder } from "@/services/order.service";
@@ -15,7 +16,7 @@ export async function processPaidOrder(orderId: string, traceId?: string) {
       email: order.email,
       orderNumber: order.orderNumber,
       items: order.items.map((item) => ({
-        title: item.title,
+        title: titleWithSilverButtons(item.title, item.silverButtons),
         quantity: item.quantity,
         lineTotal: item.lineTotal,
       })),

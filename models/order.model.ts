@@ -7,6 +7,7 @@ export interface IOrderItem {
   title: string;
   image: string;
   options?: Record<string, string>;
+  silverButtons?: number;
   unitPrice: number;
   quantity: number;
   lineTotal: number;
@@ -71,6 +72,7 @@ const OrderItemSchema = new Schema<IOrderItem>(
     title: { type: String, required: true },
     image: { type: String, required: true },
     options: { type: Schema.Types.Mixed },
+    silverButtons: { type: Number, default: 0, min: 0 },
     unitPrice: { type: Number, required: true },
     quantity: { type: Number, required: true, min: 1 },
     lineTotal: { type: Number, required: true },

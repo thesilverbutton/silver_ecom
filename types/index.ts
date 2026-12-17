@@ -173,6 +173,7 @@ export interface OrderItem {
   title: string;
   image: string;
   options?: Record<string, string>;
+  silverButtons?: number;
   unitPrice: number;
   quantity: number;
   lineTotal: number;
